@@ -18,6 +18,12 @@ class History {
   History add(PracticeResult result) =>
       History([result, ...results.take(capacity - 1)]);
 
+  /// Only profile [id]'s results: what its progress is made of.
+  History of(int id) => History(results.where((r) => r.profileId == id));
+
+  /// Every result but profile [id]'s.
+  History without(int id) => History(results.where((r) => r.profileId != id));
+
   /// Best wpm per language and mode key: speeds in different languages
   /// don't compare.
   Map<(Language, String), PracticeResult> get personalBests {

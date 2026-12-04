@@ -87,4 +87,18 @@ void main() {
     expect(history.results.first.wpm, History.capacity + 4);
     expect(history.averageWpm(count: 2), History.capacity + 3.5);
   });
+
+  test('results saved before profiles belong to the first', () {
+    final json = result(50, today).toJson()..remove('profile');
+    expect(PracticeResult.fromJson(json).profileId, 0);
+  });
+
+  test('a profile\'s history holds only its results', () {
+    final history = History([
+      result(50, today),
+      PracticeResult.fromJson(result(70, today).toJson()..['profile'] = 2),
+    ]);
+    expect(history.of(2).results.single.wpm, 70);
+    expect(history.without(2).results.single.wpm, 50);
+  });
 }

@@ -42,7 +42,9 @@ class HistoryPage extends StatelessWidget {
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('clear history?'),
-        content: const Text('Every result and personal best will be gone.'),
+        content: const Text(
+          "This profile's results and personal bests will be gone.",
+        ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),

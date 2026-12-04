@@ -209,7 +209,10 @@ class _Practice extends StatelessWidget {
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
-                    'keyflow',
+                    switch (settings.value.profiles.all) {
+                      [_] => 'keyflow',
+                      _ => 'keyflow · ${settings.value.profile.name}',
+                    },
                     style: Theme.of(context).textTheme.titleMedium,
                     overflow: TextOverflow.ellipsis,
                   ),
@@ -226,7 +229,8 @@ class _Practice extends StatelessWidget {
                 IconButton(
                   tooltip: 'settings',
                   icon: const Icon(Icons.tune),
-                  onPressed: () => showSettingsSheet(context, settings),
+                  onPressed: () =>
+                      showSettingsSheet(context, settings, controller),
                 ),
               ],
             ),

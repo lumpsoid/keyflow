@@ -6,6 +6,13 @@ project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- Profiles: each keeps its own language, word list, mode, personal bests
+  and progress, and a language can have several (say, phone and keyboard).
+  Make, rename, switch and remove them in settings; your settings and
+  results so far become the first profile.
+
 ## [0.2.0] - 2026-12-03
 
 ### Added

@@ -1,27 +1,23 @@
 import 'package:flutter/material.dart' show ThemeMode;
 
-import 'language.dart';
-import 'practice_mode.dart';
-import 'word_list.dart';
+import 'profile.dart';
+import 'profiles.dart';
 
 class AppSettings {
-  const AppSettings({
+  AppSettings({
     this.themeMode = ThemeMode.system,
-    this.language = Language.english,
-    this.wordList = WordList.common200,
+    Profiles? profiles,
     this.haptics = true,
     this.liveWpm = true,
-    this.mode = PracticeMode.fallback,
-  });
+  }) : profiles = profiles ?? Profiles(const []);
 
   final ThemeMode themeMode;
-  final Language language;
 
-  /// The list picked; a language without it uses [words] instead.
-  final WordList wordList;
+  /// Every profile; language, word list and mode belong to each.
+  final Profiles profiles;
 
-  /// The list words are actually drawn from in [language].
-  WordList get words => language.listFor(wordList);
+  /// The profile being practised in.
+  Profile get profile => profiles.active;
 
   /// Buzz lightly on a wrong keystroke.
   final bool haptics;
@@ -29,22 +25,19 @@ class AppSettings {
   /// Show the running wpm while typing.
   final bool liveWpm;
 
-  /// The last mode picked, restored on launch.
-  final PracticeMode mode;
+  /// With the active profile replaced by [profile].
+  AppSettings withProfile(Profile profile) =>
+      copyWith(profiles: profiles.edit(profile));
 
   AppSettings copyWith({
     ThemeMode? themeMode,
-    Language? language,
-    WordList? wordList,
+    Profiles? profiles,
     bool? haptics,
     bool? liveWpm,
-    PracticeMode? mode,
   }) => AppSettings(
     themeMode: themeMode ?? this.themeMode,
-    language: language ?? this.language,
-    wordList: wordList ?? this.wordList,
+    profiles: profiles ?? this.profiles,
     haptics: haptics ?? this.haptics,
     liveWpm: liveWpm ?? this.liveWpm,
-    mode: mode ?? this.mode,
   );
 }

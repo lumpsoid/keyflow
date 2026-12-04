@@ -17,7 +17,7 @@ Future<void> main() async {
   });
   final prefs = await SharedPreferences.getInstance();
   final settings = SettingsStore(prefs);
-  final library = await TextLibrary.load(settings.value.language);
+  final library = await TextLibrary.load(settings.value.profile.language);
   runApp(
     KeyflowApp(
       settings: settings,

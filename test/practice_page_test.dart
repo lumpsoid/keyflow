@@ -92,8 +92,8 @@ void main() {
     await tester.pump();
     await tester.tap(find.text('polski'));
     await tester.pump(const Duration(seconds: 1));
-    expect(settings.value.language, Language.polish);
-    expect(SettingsStore(prefs).value.language, Language.polish);
+    expect(settings.value.profile.language, Language.polish);
+    expect(SettingsStore(prefs).value.profile.language, Language.polish);
     expect(controller.session.words.first, 'polish200');
 
     await tester.ensureVisible(find.text(WordList.common1k.label));
@@ -101,10 +101,41 @@ void main() {
     await tester.tap(find.text(WordList.common1k.label));
     await tester.pump(const Duration(seconds: 1));
     expect(
-      settings.value.wordList,
+      settings.value.profile.wordList,
       WordList.common200,
       reason: 'Polish has no 1k list to pick',
     );
+    controller.dispose();
+  });
+
+  testWidgets('make a second profile in settings', (tester) async {
+    SharedPreferences.setMockInitialValues({'mode': 'words:10'});
+    final prefs = await SharedPreferences.getInstance();
+    final settings = SettingsStore(prefs);
+    final controller = PracticeController(
+      library: fakeLibrary(),
+      settings: settings,
+      historyStore: HistoryStore(prefs),
+    );
+    await tester.pumpWidget(
+      KeyflowApp(settings: settings, controller: controller),
+    );
+    await tester.tap(find.byTooltip('settings'));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+
+    await tester.tap(find.text('new'));
+    await tester.pump(const Duration(seconds: 1));
+    await tester.enterText(find.byKey(const Key('profileName')), 'phone');
+    await tester.tap(find.text('save'));
+    await tester.pump(const Duration(seconds: 1));
+
+    expect(settings.value.profiles.all.map((p) => p.name), [
+      'english',
+      'phone',
+    ]);
+    expect(settings.value.profile.name, 'phone');
+    expect(find.text('keyflow · phone'), findsOneWidget);
     controller.dispose();
   });
 }

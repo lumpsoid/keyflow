@@ -9,8 +9,8 @@ import '../models/language.dart';
 import '../models/practice_mode.dart';
 import '../models/practice_result.dart';
 import '../models/practice_text.dart';
+import '../models/profile.dart';
 import '../models/round_outcome.dart';
-import '../models/word_list.dart';
 import '../settings/settings_store.dart';
 import '../texts/text_library.dart';
 import '../typing/typing_session.dart';
@@ -18,8 +18,9 @@ import '../typing/typing_session.dart';
 /// Runs practice rounds: picks the text, feeds input to the session, keeps
 /// the clock going, and records the result when a round ends.
 ///
-/// [library] holds the texts of the language in the settings; another
-/// language's are loaded with [loadTexts] when the settings change.
+/// Rounds are typed in the settings' active profile and recorded under it.
+/// [library] holds the texts of its language; another language's are loaded
+/// with [loadTexts] when the profile changes.
 class PracticeController extends ChangeNotifier {
   PracticeController({
     required this._library,
@@ -33,9 +34,9 @@ class PracticeController extends ChangeNotifier {
        _random = random ?? Random(),
        _clock = clock ?? DateTime.now,
        _history = historyStore.load(),
-       _mode = _settings.value.mode,
-       _wordList = _settings.value.wordList,
-       _language = _library.language {
+       _profile = _settings.value.profile.copyWith(
+         language: _library.language,
+       ) {
     _session = _newSession(_pickText());
     _settings.addListener(_onSettingsChanged);
   }
@@ -47,12 +48,12 @@ class PracticeController extends ChangeNotifier {
   final Random _random;
   final DateTime Function() _clock;
 
+  /// Every profile's results.
   History _history;
 
-  // What the current round was built from, to tell when settings outdate it.
-  PracticeMode _mode;
-  WordList _wordList;
-  Language _language;
+  /// What the current round was built from, to tell when settings outdate
+  /// it. Its language is the library's, once that has loaded.
+  Profile _profile;
 
   /// The language whose texts are being loaded, if any.
   Language? _loading;
@@ -64,9 +65,11 @@ class PracticeController extends ChangeNotifier {
   int _shownSecond = 0;
 
   /// The current round's mode.
-  PracticeMode get mode => _mode;
+  PracticeMode get mode => _profile.mode;
   TypingSession get session => _session;
-  History get history => _history;
+
+  /// The active profile's results.
+  History get history => _history.of(_settings.value.profile.id);
 
   /// Set once the current round has ended.
   RoundOutcome? get outcome => _outcome;
@@ -74,19 +77,19 @@ class PracticeController extends ChangeNotifier {
   DateTime now() => _clock();
 
   /// Switches mode, which starts a fresh round (via [_onSettingsChanged]).
-  void selectMode(PracticeMode mode) =>
-      _settings.update(_settings.value.copyWith(mode: mode));
+  void selectMode(PracticeMode mode) => _settings.update(
+    _settings.value.withProfile(_settings.value.profile.copyWith(mode: mode)),
+  );
 
-  /// A fresh text in the current mode, picking up any new word list or
-  /// language. A new language's round starts once its texts are loaded.
+  /// A fresh text in the active profile, picking up any new mode, word list
+  /// or language. A new language's round starts once its texts are loaded.
   void next() {
-    final language = _settings.value.language;
-    if (language != _library.language) {
-      unawaited(_load(language));
+    final profile = _settings.value.profile;
+    if (profile.language != _library.language) {
+      unawaited(_load(profile.language));
       return;
     }
-    _wordList = _settings.value.wordList;
-    _language = language;
+    _profile = profile;
     _restart(_pickText());
   }
 
@@ -104,17 +107,29 @@ class PracticeController extends ChangeNotifier {
     return outcome;
   }
 
+  /// Forgets the active profile's results.
   void clearHistory() {
-    _history = History(const []);
+    _history = _history.without(_settings.value.profile.id);
     _historyStore.save(_history);
     notifyListeners();
   }
 
-  PracticeText _pickText() => _library.textFor(_mode, _wordList, _random);
+  /// Removes profile [id] and its results; the last profile stays.
+  void removeProfile(int id) {
+    final settings = _settings.value;
+    if (!settings.profiles.canRemove(id)) return;
+    _history = _history.without(id);
+    _historyStore.save(_history);
+    _settings.update(settings.copyWith(profiles: settings.profiles.remove(id)));
+    notifyListeners();
+  }
+
+  PracticeText _pickText() =>
+      _library.textFor(_profile.mode, _profile.wordList, _random);
 
   TypingSession _newSession(PracticeText text) => TypingSession(
     text,
-    timeLimit: switch (_mode) {
+    timeLimit: switch (_profile.mode) {
       TimeMode(:final limit) => limit,
       WordsMode() || QuoteMode() => null,
     },
@@ -133,23 +148,27 @@ class PracticeController extends ChangeNotifier {
     final library = await _loadTexts(language);
     if (_loading == language) _loading = null;
     // The settings may have moved on, or the page closed, while loading.
-    if (_disposed || language != _settings.value.language) return;
+    if (_disposed || language != _settings.value.profile.language) return;
     _library = library;
     // A round begun meanwhile is kept; it is in the old language.
     if (!_session.isStarted || _session.isFinished) next();
   }
 
   void _onSettingsChanged() {
-    final settings = _settings.value;
-    final modeChanged = settings.mode != _mode;
-    // A new word list or language replaces the text only while nothing is
-    // typed yet; quotes don't come from a word list.
-    final untouched = !_session.isStarted;
+    final profile = _settings.value.profile;
+    final modeChanged = profile.mode != _profile.mode;
+    // A new profile, word list or language replaces the text unless a round
+    // is under way; quotes don't come from a word list.
+    final untouched = !_session.isStarted || _session.isFinished;
+    final profileChanged = profile.id != _profile.id && untouched;
     final listChanged =
-        settings.wordList != _wordList && untouched && _mode is! QuoteMode;
-    final languageChanged = settings.language != _language && untouched;
-    if (!modeChanged && !listChanged && !languageChanged) return;
-    _mode = settings.mode;
+        profile.wordList != _profile.wordList &&
+        untouched &&
+        profile.mode is! QuoteMode;
+    final languageChanged = profile.language != _profile.language && untouched;
+    if (!modeChanged && !profileChanged && !listChanged && !languageChanged) {
+      return;
+    }
     next();
   }
 
@@ -172,19 +191,22 @@ class PracticeController extends ChangeNotifier {
     final at = now();
     final stats = _session.stats(at);
     final result = PracticeResult(
-      modeKey: _mode.key,
-      language: _language,
+      profileId: _profile.id,
+      modeKey: _profile.mode.key,
+      language: _profile.language,
       wpm: stats.wpm,
       rawWpm: stats.rawWpm,
       accuracy: stats.accuracy,
       duration: stats.elapsed,
       finishedAt: at,
     );
+    // Bests count within the profile: speeds on another setup don't compare.
+    final past = _history.of(_profile.id);
     _outcome = RoundOutcome(
       result: result,
       stats: stats,
-      isPersonalBest: _history.isPersonalBest(result),
-      previousBest: _history.bestFor(_language, _mode.key)?.wpm,
+      isPersonalBest: past.isPersonalBest(result),
+      previousBest: past.bestFor(_profile.language, _profile.mode.key)?.wpm,
       source: _session.text.source,
     );
     _history = _history.add(result);
